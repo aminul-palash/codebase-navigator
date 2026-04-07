@@ -1,0 +1,86 @@
+name: Auto-Update Wiki
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  # Also runs when a PR is merged
+  pull_request:
+    types: [closed]
+
+jobs:
+  generate-docs:
+    name: Generate Documentation
+    runs-on: ubuntu-latest
+    # Only run on merged PRs
+    if: github.event.pull_request.merged == true
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: "3.10"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install anthropic PyGithub python-dotenv pyyaml
+
+      - name: Check out the code
+        run: |
+          git fetch origin
+
+      - name: Get merged PR info
+        id: pr_info
+        run: |
+          # Extract PR number from GitHub context
+          PR_NUMBER=${{ github.event.pull_request.number }}
+          PR_TITLE=${{ github.event.pull_request.title }}
+          echo "pr_number=$PR_NUMBER" >> $GITHUB_OUTPUT
+          echo "pr_title=$PR_TITLE" >> $GITHUB_OUTPUT
+
+      - name: Generate documentation
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          python scripts/run_local.py \
+            --repo . \
+            --pr ${{ steps.pr_info.outputs.pr_number }} \
+            --anthropic-key ${{ secrets.ANTHROPIC_API_KEY }} \
+            --verbose \
+            --dry-run
+
+      - name: Commit documentation updates
+        if: success()
+        run: |
+          git config user.name "Documentation Bot"
+          git config user.email "bot@example.com"
+          git add docs/wiki/*.md
+          git commit -m "docs: auto-update from PR #${{ steps.pr_info.outputs.pr_number }}" || echo "No changes to commit"
+          git push
+
+      - name: Comment on PR
+        if: failure()
+        uses: actions/github-script@v6
+        with:
+          script: |
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: '❌ Documentation generation failed. Check the workflow logs.'
+            })
+
+      - name: Comment on PR (Success)
+        if: success()
+        uses: actions/github-script@v6
+        with:
+          script: |
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: '✅ Documentation updated successfully!'
+            })

@@ -1,0 +1,98 @@
+name: 'Codebase Navigator'
+description: 'Auto-generate documentation from GitHub PRs using Claude AI'
+
+inputs:
+  repo-path:
+    description: 'Path to repository (default: .)'
+    required: false
+    default: '.'
+  anthropic-api-key:
+    description: 'Anthropic API key'
+    required: true
+  github-token:
+    description: 'GitHub token for API access'
+    required: false
+    default: ${{ github.token }}
+  dry-run:
+    description: 'If true, generate docs but do not commit'
+    required: false
+    default: 'false'
+  verbose:
+    description: 'Enable verbose logging'
+    required: false
+    default: 'false'
+
+outputs:
+  status:
+    description: 'Status of documentation generation (completed, filtered, error, etc.)'
+  generated-files:
+    description: 'JSON list of generated documentation files'
+  error-message:
+    description: 'Error message if generation failed'
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Checkout codebase-navigator
+      uses: actions/checkout@v4
+      with:
+        repository: 'your-org/codebase-navigator'
+        path: '.navigator'
+
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.10'
+
+    - name: Install dependencies
+      shell: bash
+      run: |
+        python -m pip install --upgrade pip
+        pip install anthropic PyGithub python-dotenv pyyaml
+
+    - name: Run documentation generation
+      shell: bash
+      env:
+        ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+      run: |
+        cd ${{ inputs.repo-path }}
+        
+        VERBOSE_FLAG=""
+        if [ "${{ inputs.verbose }}" = "true" ]; then
+          VERBOSE_FLAG="--verbose"
+        fi
+        
+        DRY_RUN_FLAG=""
+        if [ "${{ inputs.dry-run }}" = "true" ]; then
+          DRY_RUN_FLAG="--dry-run"
+        fi
+        
+        python ${GITHUB_WORKSPACE}/.navigator/scripts/run_local.py \
+          --repo . \
+          --pr ${{ github.event.pull_request.number }} \
+          --anthropic-key ${{ inputs.anthropic-api-key }} \
+          --github-token ${{ inputs.github-token }} \
+          --github-repo ${{ github.repository }} \
+          $VERBOSE_FLAG $DRY_RUN_FLAG \
+          --json > navigator-output.json
+        
+        # Parse output for GitHub Action outputs
+        STATUS=$(jq -r '.status' navigator-output.json)
+        echo "status=$STATUS" >> $GITHUB_OUTPUT
+        
+        if [ "$STATUS" = "error" ]; then
+          ERROR=$(jq -r '.error' navigator-output.json)
+          echo "error-message=$ERROR" >> $GITHUB_OUTPUT
+          exit 1
+        fi
+
+    - name: Upload documentation
+      if: success() && inputs.dry-run == 'false'
+      shell: bash
+      run: |
+        git config user.name "navigator-bot"
+        git config user.email "navigator@bot.local"
+        git add docs/wiki/*.md
+        git commit -m "docs: auto-documented from PR #${{ github.event.pull_request.number }}" || true
+        git push
