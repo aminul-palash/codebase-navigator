@@ -1,0 +1,54 @@
+# Codebase Navigator Configuration
+# Copy this file to navigator.config.yml and edit as needed
+
+navigator:
+  # Where to write documentation files
+  docs_path: docs/wiki
+
+  # Minimum number of meaningful lines a PR must have to trigger documentation generation
+  min_diff_lines: 10
+
+  # PR labels that should skip documentation generation
+  skip_labels:
+    - skip-docs
+    - chore
+    - dependencies
+    - ci
+    - typo
+
+  # Which documents to generate/update
+  documents:
+    tech_stack: true       # Update TECH_STACK.md when dependencies change
+    decisions: true        # Append to DECISIONS.md for significant changes
+    architecture: true     # Update ARCHITECTURE.md for structural changes
+
+  # LLM Configuration
+  model: claude-sonnet-4-20250514    # Claude model to use
+  max_tokens: 800                     # Maximum tokens per API call
+  temperature: 0.7                    # Creativity (0.0-1.0)
+
+  # GitHub Configuration
+  github:
+    # Automatically commit documentation updates?
+    auto_commit: true
+    # Branch to commit to (usually main or master)
+    branch: main
+    # Commit message template (supports {pr_number}, {pr_title})
+    commit_message: "docs(navigator): auto-update wiki from PR #{pr_number}"
+
+  # Filtering
+  filtering:
+    # Skip lock files (package-lock.json, poetry.lock, etc.)?
+    skip_lock_files: true
+    # Skip formatting-only changes (whitespace, line endings)?
+    skip_formatting_only: true
+    # Skip PRs that only modify documentation?
+    skip_docs_only: false
+
+  # Logging
+  logging:
+    level: INFO              # DEBUG, INFO, WARNING, ERROR
+    file: navigator.log      # Log file path (optional)
+
+  # Advanced: Custom prompt templates
+  # prompts_dir: ./prompts   # Directory containing custom prompt files
